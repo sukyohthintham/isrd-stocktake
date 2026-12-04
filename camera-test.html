@@ -19,7 +19,7 @@ body{display:flex;flex-direction:column;max-width:560px;margin:0 auto}
 #reader{width:100%;position:relative;background:#000;min-height:260px;overflow:hidden}
 #reader video{width:100%!important;display:block}
 .aim{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
-.aim .box{width:76%;max-width:300px;height:120px;border:2px solid rgba(34,197,94,.9);border-radius:14px;box-shadow:0 0 0 2000px rgba(0,0,0,.28)}
+.aim .box{width:92%;max-width:380px;height:130px;border:2px solid rgba(34,197,94,.9);border-radius:12px;box-shadow:0 0 0 2000px rgba(0,0,0,.14)}
 .flash{position:absolute;inset:0;background:var(--green);opacity:0;pointer-events:none;transition:opacity .08s}
 .flash.go{opacity:.35}
 .stat{display:flex;gap:8px;padding:12px 14px 6px}
@@ -34,6 +34,7 @@ body{display:flex;flex-direction:column;max-width:560px;margin:0 auto}
 .btn.p{background:var(--blue);border-color:var(--blue)}
 .btn.amber{background:rgba(245,158,11,.15);border-color:var(--amber);color:var(--amber)}
 .btn.red{background:rgba(239,68,68,.12);border-color:var(--red);color:var(--red)}
+.btn.sens{padding:9px;font-size:13px}.btn.sens.on{background:var(--blue);border-color:var(--blue);color:#fff}
 .btn:active{transform:scale(.97)}
 .btn:disabled{opacity:.4}
 .timerbar{margin:8px 14px 0;background:var(--panel);border:1px solid var(--amber);border-radius:12px;padding:10px 14px;display:none;align-items:center;gap:10px}
@@ -83,15 +84,23 @@ body{display:flex;flex-direction:column;max-width:560px;margin:0 auto}
     <button class="btn" id="timerBtn" disabled>⏱️ จับเวลา 30 วิ</button>
     <button class="btn red" id="resetBtn">🔄 รีเซ็ต</button>
   </div>
+  <div class="ctrl">
+    <button class="btn sens" onclick="setGap(1200,this)">🐢 แม่น</button>
+    <button class="btn sens on" onclick="setGap(800,this)">⚖️ กลาง</button>
+    <button class="btn sens" onclick="setGap(450,this)">⚡ เร็ว</button>
+  </div>
   <div class="note">
-    💡 นับของชิ้นเดียวกันหลายตัว = ขยับกล้องออกแล้วเล็งใหม่ (เว้น ~1 วิ) ระบบถึงนับเป็นชิ้นใหม่ · ถ้าช้า/จับยากให้เปิดไฟฉายช่วย · ลองเทียบเวลากับปืนด้วยปุ่มจับเวลา
+    🎚️ <b>ความไว:</b> แม่น = กันนับเกินสุด (ต้องเว้นนานกว่าถึงนับชิ้นใหม่) · เร็ว = ไวสุดแต่เสี่ยงเกิน — ค่อยๆ ลองหาจุดพอดี<br>
+    📱 <b>ยิงไม่ติด (iPhone)?</b> เข้าใกล้บาร์โค้ด ~15–20 ซม. ให้เส้นบาร์โค้ด<b>เต็มความกว้างกรอบเขียว</b> + กดไฟฉาย + ถือนิ่งรอโฟกัส 1 วิ<br>
+    ⚠️ <b>iPhone อ่านช้า/จับยากกว่า Android มาก</b> (iOS ไม่มีตัวอ่านเนทีฟ) — ลอง <b>มือถือ Android</b> เทียบด้วยจะเห็นต่างชัด<br>
+    💡 นับชิ้นเดียวกันหลายตัว = ขยับกล้องออกแล้วเล็งใหม่ (เว้น ~1 วิ) · ปุ่มจับเวลาไว้เทียบความเร็วกับปืน
   </div>
 
   <div class="log" id="log"></div>
 
 <script>
 var qr=null, running=false, track=null, torchOn=false;
-var count=0, stamps=[], lastCode=null, lastT=0, COOLDOWN=1000;
+var count=0, stamps=[], armed={}, goneTimer={}, GAP=800;
 var timerMode=false, timerLeft=0, timerStart=0, timerCount=0, timerIv=null;
 
 var el=function(id){return document.getElementById(id);};
@@ -141,16 +150,23 @@ function addLog(text,dupe){
 
 function onScan(text){
   var now=Date.now();
-  // กันนับซ้ำจากเฟรมค้าง: code เดิมภายใน cooldown = ชิ้นเดิมค้างในกล้อง
-  if(text===lastCode && (now-lastT)<COOLDOWN){ lastT=now; addLog(text,true); return; }
-  lastCode=text; lastT=now;
-  count++; stamps.push(now);
-  if(timerMode){ timerCount++; }
-  beep(true); flash(); vib(35);
-  el('last').innerHTML='ล่าสุด: <b>'+text.replace(/[<>&]/g,'')+'</b>';
-  updateRate();
-  addLog(text,false);
+  // กันนับเกิน: นับได้เฉพาะตอน code "ใหม่" หรือ "หายจากเฟรมแล้วกลับมา" (armed) — ค้างในเฟรม = ไม่นับ
+  if(armed[text]===false){
+    addLog(text,true); // ยังค้างในเฟรม = ชิ้นเดิม ไม่นับ
+  } else {
+    count++; stamps.push(now);
+    if(timerMode){ timerCount++; }
+    beep(true); flash(); vib(35);
+    el('last').innerHTML='✓ นับแล้ว: <b>'+text.replace(/[<>&]/g,'')+'</b> — ขยับกล้องออกก่อนยิงชิ้นถัดไป';
+    el('last').style.color='#22c55e';
+    updateRate();
+    addLog(text,false);
+  }
+  armed[text]=false; // อยู่ในเฟรมแล้ว ล็อกไว้
+  if(goneTimer[text]) clearTimeout(goneTimer[text]);
+  goneTimer[text]=setTimeout(function(){ armed[text]=true; }, GAP); // ไม่เห็น code นี้นานพอ = ออกจากเฟรม → พร้อมนับใหม่
 }
+function setGap(g,b){ GAP=g; document.querySelectorAll('.sens').forEach(function(x){x.classList.remove('on');}); b.classList.add('on'); }
 
 function setErr(msg){ var e=el('err'); if(msg){ e.textContent='⚠️ '+msg; e.classList.add('show'); } else { e.classList.remove('show'); } }
 
@@ -163,11 +179,12 @@ function startScan(){
     Html5QrcodeSupportedFormats.UPC_A, Html5QrcodeSupportedFormats.UPC_E,
     Html5QrcodeSupportedFormats.ITF
   ], experimentalFeatures:{ useBarCodeDetectorIfSupported:true }, verbose:false });
-  var cfg={ fps:12, qrbox:function(w,h){ return {width:Math.round(Math.min(w*0.82,320)), height:Math.round(Math.min(h*0.5,170))}; }, aspectRatio:1.0 };
+  var cfg={ fps:10, qrbox:function(w,h){ return {width:Math.round(Math.min(w*0.93,380)), height:Math.round(Math.min(h*0.34,150))}; } };
   function go(camSpec){
     return qr.start(camSpec, cfg, onScan, function(){}).then(function(){
       running=true; el('startBtn').textContent='⏸️ หยุด'; el('startBtn').classList.remove('p');
       el('timerBtn').disabled=false;
+      try{ qr.applyVideoConstraints({advanced:[{focusMode:'continuous'}]}); }catch(e){}
       try{
         track=qr.getRunningTrack ? qr.getRunningTrack() : null;
         var caps = track && track.getCapabilities ? track.getCapabilities() : {};
@@ -201,7 +218,7 @@ el('torchBtn').onclick=function(){
 };
 
 el('resetBtn').onclick=function(){
-  count=0; stamps=[]; lastCode=null; lastT=0; timerMode=false; timerCount=0;
+  count=0; stamps=[]; armed={}; Object.keys(goneTimer).forEach(function(k){clearTimeout(goneTimer[k]);}); goneTimer={}; timerMode=false; timerCount=0;
   if(timerIv){ clearInterval(timerIv); timerIv=null; }
   el('timerbar').classList.remove('show'); el('count').className='n g';
   updateRate(); el('last').textContent='รีเซ็ตแล้ว — เริ่มยิงใหม่ได้เลย';
