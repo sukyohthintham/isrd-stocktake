@@ -87,9 +87,9 @@ body{display:flex;flex-direction:column;max-width:560px;margin:0 auto}
     <button class="btn red" id="resetBtn">🔄 รีเซ็ต</button>
   </div>
   <div class="ctrl">
-    <button class="btn sens" onclick="setGap(1500,this)">🐢 แม่น</button>
-    <button class="btn sens on" onclick="setGap(1000,this)">⚖️ กลาง</button>
-    <button class="btn sens" onclick="setGap(600,this)">⚡ เร็ว</button>
+    <button class="btn sens" onclick="setGap(1300,this)">🐢 แม่น</button>
+    <button class="btn sens on" onclick="setGap(800,this)">⚖️ กลาง</button>
+    <button class="btn sens" onclick="setGap(500,this)">⚡ เร็ว</button>
   </div>
   <div class="note">
     🎚️ <b>ความไว:</b> แม่น = กันนับเกินสุด (ต้องเว้นนานกว่าถึงนับชิ้นใหม่) · เร็ว = ไวสุดแต่เสี่ยงเกิน — ค่อยๆ ลองหาจุดพอดี<br>
@@ -102,7 +102,7 @@ body{display:flex;flex-direction:column;max-width:560px;margin:0 auto}
 
 <script>
 var qr=null, running=false, track=null, torchOn=false;
-var count=0, stamps=[], lastCode=null, lastT=0, COOLDOWN=1000;
+var count=0, stamps=[], armed={}, goneTimer={}, GAP=800;
 var timerMode=false, timerLeft=0, timerStart=0, timerCount=0, timerIv=null;
 
 var el=function(id){return document.getElementById(id);};
@@ -152,18 +152,23 @@ function addLog(text,dupe){
 
 function onScan(text){
   var now=Date.now();
-  // กันนับซ้ำจากเฟรมค้าง (sliding): code เดิมภายในช่วงหน่วง = ชิ้นเดิมค้างในกล้อง → ไม่นับ
-  if(text===lastCode && (now-lastT)<COOLDOWN){ lastT=now; addLog(text,true); return; }
-  lastCode=text; lastT=now;
-  count++; stamps.push(now);
-  if(timerMode){ timerCount++; }
-  beep(true); flash(); vib(35);
-  el('last').innerHTML='✓ นับแล้ว: <b>'+text.replace(/[<>&]/g,'')+'</b>';
-  el('last').style.color='#22c55e';
-  updateRate();
-  addLog(text,false);
+  // กันนับเกิน: นับเฉพาะ code ใหม่ หรือ "หายจากเฟรม >GAP แล้วกลับมา" · ค้างในเฟรม = ไม่นับ (robust กว่า cooldown เวลา)
+  if(armed[text]===false){
+    addLog(text,true);
+  } else {
+    count++; stamps.push(now);
+    if(timerMode){ timerCount++; }
+    beep(true); flash(); vib(35);
+    el('last').innerHTML='✓ นับแล้ว: <b>'+text.replace(/[<>&]/g,'')+'</b> — ขยับกล้องออกก่อนยิงชิ้นถัดไป';
+    el('last').style.color='#22c55e';
+    updateRate();
+    addLog(text,false);
+  }
+  armed[text]=false;
+  if(goneTimer[text]) clearTimeout(goneTimer[text]);
+  goneTimer[text]=setTimeout(function(){ armed[text]=true; }, GAP);
 }
-function setGap(g,b){ COOLDOWN=g; document.querySelectorAll('.sens').forEach(function(x){x.classList.remove('on');}); b.classList.add('on'); }
+function setGap(g,b){ GAP=g; document.querySelectorAll('.sens').forEach(function(x){x.classList.remove('on');}); b.classList.add('on'); }
 
 function setErr(msg){ var e=el('err'); if(msg){ e.textContent='⚠️ '+msg; e.classList.add('show'); } else { e.classList.remove('show'); } }
 
@@ -214,7 +219,7 @@ el('torchBtn').onclick=function(){
 };
 
 el('resetBtn').onclick=function(){
-  count=0; stamps=[]; lastCode=null; lastT=0; timerMode=false; timerCount=0; el('last').style.color='';
+  count=0; stamps=[]; armed={}; Object.keys(goneTimer).forEach(function(k){clearTimeout(goneTimer[k]);}); goneTimer={}; timerMode=false; timerCount=0; el('last').style.color='';
   if(timerIv){ clearInterval(timerIv); timerIv=null; }
   el('timerbar').classList.remove('show'); el('count').className='n g';
   updateRate(); el('last').textContent='รีเซ็ตแล้ว — เริ่มยิงใหม่ได้เลย';
