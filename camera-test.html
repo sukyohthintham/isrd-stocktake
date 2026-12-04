@@ -19,7 +19,7 @@ body{display:flex;flex-direction:column;max-width:560px;margin:0 auto}
 #reader{width:100%;position:relative;background:#000;min-height:260px;overflow:hidden}
 #reader video{width:100%!important;display:block}
 .aim{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
-.aim .box{width:92%;max-width:380px;height:130px;border:2px solid rgba(34,197,94,.9);border-radius:12px;box-shadow:0 0 0 2000px rgba(0,0,0,.14)}
+.aim .box{width:76%;max-width:300px;height:120px;border:2px solid rgba(34,197,94,.9);border-radius:14px;box-shadow:0 0 0 2000px rgba(0,0,0,.28)}
 .flash{position:absolute;inset:0;background:var(--green);opacity:0;pointer-events:none;transition:opacity .08s}
 .flash.go{opacity:.35}
 .stat{display:flex;gap:8px;padding:12px 14px 6px}
@@ -179,7 +179,7 @@ function startScan(){
     Html5QrcodeSupportedFormats.UPC_A, Html5QrcodeSupportedFormats.UPC_E,
     Html5QrcodeSupportedFormats.ITF
   ], experimentalFeatures:{ useBarCodeDetectorIfSupported:true }, verbose:false });
-  var cfg={ fps:10, qrbox:function(w,h){ return {width:Math.round(Math.min(w*0.82,320)), height:Math.round(Math.min(h*0.5,170))}; }, aspectRatio:1.0 };
+  var cfg={ fps:12, qrbox:function(w,h){ return {width:Math.round(Math.min(w*0.82,320)), height:Math.round(Math.min(h*0.5,170))}; }, aspectRatio:1.0 };
   function go(camSpec){
     return qr.start(camSpec, cfg, onScan, function(){}).then(function(){
       running=true; el('startBtn').textContent='⏸️ หยุด'; el('startBtn').classList.remove('p');
