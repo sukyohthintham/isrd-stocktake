@@ -179,12 +179,11 @@ function startScan(){
     Html5QrcodeSupportedFormats.UPC_A, Html5QrcodeSupportedFormats.UPC_E,
     Html5QrcodeSupportedFormats.ITF
   ], experimentalFeatures:{ useBarCodeDetectorIfSupported:true }, verbose:false });
-  var cfg={ fps:10, qrbox:function(w,h){ return {width:Math.round(Math.min(w*0.93,380)), height:Math.round(Math.min(h*0.34,150))}; } };
+  var cfg={ fps:10, qrbox:function(w,h){ return {width:Math.round(Math.min(w*0.82,320)), height:Math.round(Math.min(h*0.5,170))}; }, aspectRatio:1.0 };
   function go(camSpec){
     return qr.start(camSpec, cfg, onScan, function(){}).then(function(){
       running=true; el('startBtn').textContent='⏸️ หยุด'; el('startBtn').classList.remove('p');
       el('timerBtn').disabled=false;
-      try{ qr.applyVideoConstraints({advanced:[{focusMode:'continuous'}]}); }catch(e){}
       try{
         track=qr.getRunningTrack ? qr.getRunningTrack() : null;
         var caps = track && track.getCapabilities ? track.getCapabilities() : {};
