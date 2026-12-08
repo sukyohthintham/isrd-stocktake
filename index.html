@@ -1,8 +1,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="2.52.5">
+<meta name="version" content="2.53.0">
 <meta name="theme-color" content="#0f766e">
-<title>ISRD Stocktake v2.52.5</title>
+<title>ISRD Stocktake v2.53.0</title>
 
 <style>
 /* v2.47.6 perf: ข้ามการวาดการ์ดรีเช็คที่ยังไม่เลื่อนไปเห็น (ลด jank list ยาวบนมือถือ) */
@@ -2131,7 +2131,7 @@ body.no-doc-images .doc .imgbox{display:none}
 /* ⭐ v2.50.0 — admin จัดการผู้นับทุกสาขาจากที่เดียว (targetUid) · แก้ปุ่ม ⚙️ ไม่โผล่บนหน้า Job ของ counter */
 /* ⭐ v2.51.0 — หน้าจัดการผู้นับ (admin): ช่องค้นหาสาขาแทน dropdown (กรองชื่อบัญชี+อีเมลสด) */
 /* ⭐ v2.52.0 — สิทธิ์ manageStaff (จัดการผู้ใช้ทั่วไป ไม่ใช่ admin) · Rules v2.1.8 กันยกระดับ ก-ช + D13 */
-var APP_VERSION = '2.52.5';
+var APP_VERSION = '2.53.0';
 
 /* ------------------------------------------------------------
    FIREBASE CONFIG
@@ -15926,6 +15926,7 @@ function renderRecheckAdmin() {
     var diffVals = Object.keys(byDiff).map(Number).sort(function (a, b) { return a - b; });
     if (diffVals.length) {
       if (!state.rcDiffSel) state.rcDiffSel = {};
+      if (!state.rcTypeSel) state.rcTypeSel = 'all';
       var panel = el('div', { class: 'card', style: 'margin-bottom:12px;background:#f8fafc' });
       panel.appendChild(el('div', { style: 'font-weight:700;font-size:13.5px', text: '📋 มอบงานตามผลต่าง' }));
       panel.appendChild(el('div', { class: 'muted', style: 'font-size:12px;margin:2px 0 6px', text: 'แตะค่าผลต่างที่ต้องการ (เลือกได้หลายค่า) → เห็น SKU ทั้งหมด → มอบทั้งชุด' }));
@@ -15957,24 +15958,50 @@ function renderRecheckAdmin() {
         var chip = el('button', { class: 'btn sm' + (on ? '' : ' grey'), style: 'padding:5px 11px' + _st, text: chipText });
         chip.onclick = function () { state.rcDiffSel[d] = !on; renderRecheckAdmin(); };
         chips.appendChild(chip);
-        if (on) grp.forEach(function (r) { selKeys.push(r.key); selRows.push(r); });
+        if (on) grp.forEach(function (r) {
+          if (state.rcTypeSel === 'all' || (state.rcTypeSel === 'notProduct') === (r.type === 'notProduct')) { selKeys.push(r.key); selRows.push(r); }
+        });
       });
       panel.appendChild(chips);
       var pick = function (label, fn) { var b = el('button', { class: 'btn sm grey', style: 'flex:1', text: label }); b.onclick = fn; return b; };
       panel.appendChild(el('div', { class: 'row', style: 'gap:6px;margin-bottom:10px' }, [
         pick('เลือกของขาด', function () { diffVals.forEach(function (d) { if (d < 0) state.rcDiffSel[d] = true; }); renderRecheckAdmin(); }),
         pick('เลือกของเกิน', function () { diffVals.forEach(function (d) { if (d > 0) state.rcDiffSel[d] = true; }); renderRecheckAdmin(); }),
-        pick('ล้าง', function () { state.rcDiffSel = {}; renderRecheckAdmin(); }) ]));
+        pick('ล้าง', function () { state.rcDiffSel = {}; state.rcTypeSel = 'all'; renderRecheckAdmin(); }) ]));
+      /* ⭐ v2.53.0 กรองประเภทก่อนมอบ (Product / Not Product) — จ่ายงานแยกทีมได้ ไม่ปนกัน */
+      var _anyDiffSel = diffVals.some(function (d) { return state.rcDiffSel[d]; });
+      if (_anyDiffSel) {
+        var _mkTypeBtn = function (val, label) {
+          var on = state.rcTypeSel === val;
+          var b = el('button', { class: 'btn sm' + (on ? '' : ' grey'), style: 'flex:1;padding:5px', text: (on ? '✓ ' : '') + label });
+          b.onclick = function () { state.rcTypeSel = val; renderRecheckAdmin(); };
+          return b;
+        };
+        panel.appendChild(el('div', { class: 'muted', style: 'font-size:11.5px;margin:0 0 4px', text: 'กรองประเภทก่อนมอบ (จ่ายงานแยกทีมได้):' }));
+        panel.appendChild(el('div', { class: 'row', style: 'gap:6px;margin-bottom:10px' }, [
+          _mkTypeBtn('all', 'ทั้งหมด'), _mkTypeBtn('product', '📦 Product'), _mkTypeBtn('notProduct', '🏷 Not Product') ]));
+      }
       if (selKeys.length) {
         var box = el('div', { style: 'max-height:210px;overflow:auto;background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:5px 10px;margin-bottom:10px' });
-        selRows.sort(function (a, b) { return a.diff - b.diff || String(a.code).localeCompare(String(b.code), 'th'); }).forEach(function (r) {
+        var _rcRowEl = function (r) {
           var sent = !!rc[r.key];
-          box.appendChild(el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px dashed #f1f5f9;font-size:12.5px' }, [
+          return el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px dashed #f1f5f9;font-size:12.5px' }, [
             el('div', {}, [ el('span', { style: 'font-weight:600', text: r.code }), el('span', { class: 'muted', style: 'margin-left:6px', text: r.name || '' }) ]),
             el('div', { style: 'display:flex;gap:5px;align-items:center;flex:0 0 auto' }, [
               el('span', { class: 'badge ' + (sent ? 'ok' : 'warn'), style: 'font-size:10px', text: sent ? '✓ ส่งแล้ว' : 'ยังไม่ส่ง' }),
-              el('span', { class: 'badge ' + (r.diff > 0 ? 'warn' : 'red'), style: 'font-size:11px', text: (r.diff > 0 ? '+' : '') + r.diff }) ]) ]));
-        });
+              el('span', { class: 'badge ' + (r.diff > 0 ? 'warn' : 'red'), style: 'font-size:11px', text: (r.diff > 0 ? '+' : '') + r.diff }) ]) ]);
+        };
+        var _sortRc = function (a, b) { return a.diff - b.diff || String(a.code).localeCompare(String(b.code), 'th'); };
+        /* ⭐ v2.53.0 แยกหัวข้อกลุ่ม Product / Not Product ในรายการที่จะมอบ — เห็นชัดตอนจ่ายงาน */
+        var _grpP = selRows.filter(function (r) { return r.type !== 'notProduct'; }).sort(_sortRc);
+        var _grpN = selRows.filter(function (r) { return r.type === 'notProduct'; }).sort(_sortRc);
+        var _addGrp = function (label, arr, color) {
+          if (!arr.length) return;
+          box.appendChild(el('div', { style: 'font-weight:800;font-size:11.5px;color:' + color + ';margin:5px 0 2px', text: label + ' (' + fmtNum(arr.length) + ' SKU)' }));
+          arr.forEach(function (r) { box.appendChild(_rcRowEl(r)); });
+        };
+        _addGrp('📦 Product', _grpP, '#0f766e');
+        _addGrp('🏷 Not Product', _grpN, '#b45309');
         panel.appendChild(box);
         /* ⭐ v2.43.1 เลือกคนได้หลายคน (แตะชื่อเพื่อเลือก/ยกเลิก) → มอบแล้วแบ่ง SKU เท่า ๆ กันให้ทุกคนช่วยกัน */
         if (!state.rcAssignSel) state.rcAssignSel = {};
