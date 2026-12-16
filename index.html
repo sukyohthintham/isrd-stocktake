@@ -1,8 +1,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="2.53.0">
+<meta name="version" content="2.53.1">
 <meta name="theme-color" content="#0f766e">
-<title>ISRD Stocktake v2.53.0</title>
+<title>ISRD Stocktake v2.53.1</title>
 
 <style>
 /* v2.47.6 perf: ข้ามการวาดการ์ดรีเช็คที่ยังไม่เลื่อนไปเห็น (ลด jank list ยาวบนมือถือ) */
@@ -2131,7 +2131,7 @@ body.no-doc-images .doc .imgbox{display:none}
 /* ⭐ v2.50.0 — admin จัดการผู้นับทุกสาขาจากที่เดียว (targetUid) · แก้ปุ่ม ⚙️ ไม่โผล่บนหน้า Job ของ counter */
 /* ⭐ v2.51.0 — หน้าจัดการผู้นับ (admin): ช่องค้นหาสาขาแทน dropdown (กรองชื่อบัญชี+อีเมลสด) */
 /* ⭐ v2.52.0 — สิทธิ์ manageStaff (จัดการผู้ใช้ทั่วไป ไม่ใช่ admin) · Rules v2.1.8 กันยกระดับ ก-ช + D13 */
-var APP_VERSION = '2.53.0';
+var APP_VERSION = '2.53.1';
 
 /* ------------------------------------------------------------
    FIREBASE CONFIG
@@ -16493,10 +16493,13 @@ function renderRecheckScanner(admin) {
      → ของขาด (ระบบมี ยิง 0) ยังอยู่ · ช่วงยอดระบบยังโหลดไม่เสร็จจะไม่กรอง (rcStrayMap คืน {}) กันงานหายจากจอ */
   var _stray = rcStrayMap();
   keys = keys.filter(function (k) {
-    if (rcDiscarded(k)) return false;   /* v2.43.22 ของที่ลบทิ้ง (ขยะ/ยิงหลุด) ไม่ต้องให้เด็กรีเช็ค */
+    var it = rc[k] || {};
+    /* v2.43.22 ของที่ลบทิ้ง (ขยะ/ยิงหลุด) ไม่ต้องให้เด็กรีเช็ค
+       ⭐ v2.53.1 ยกเว้นที่ admin มอบให้คนแล้ว (assignTo) = ยืนยันว่าเป็นของจริงต้องนับ → เด็กต้องเห็น
+       ไม่งั้นงานที่มอบไปหายจากจอเด็ก (เห็น 0) ขณะที่ฝั่ง admin ยังโชว์ค้าง · ลบทิ้งที่ไม่ได้มอบใคร = ยังซ่อนเหมือนเดิม */
+    if (rcDiscarded(k) && !it.assignTo) return false;
     if (!_stray[k]) return true;
     /* ⭐ v2.43.16 ของเกิน/หลุดรอบ แต่เด็กนับแล้ว/กำลังแก้/เปิดให้แก้ = ของจริงที่ต้องทำต่อ ไม่ใช่ขยะ → ต้องเห็น (ตรงกับ admin v2.43.14) */
-    var it = rc[k] || {};
     return (it.qty != null && it.qty !== '') || !!draft[k] || !!it.reopenOk || !!it.reopenReq;
   });
   body.textContent = '';
@@ -17100,7 +17103,9 @@ function applyRecheckBulk(keys) {
   var rc = rcMap(), p = {}, n = 0, adjPatch = {}, _now = Date.now(), _cid = cycleOf(currentJob());
   (keys || []).forEach(function (k) {
     var it = rc[k]; if (!it) return;
-    if (rcDiscarded(k)) return;   /* v2.43.23 กันใช้ยอดของที่ลบทิ้ง */
+    /* v2.43.23 กันใช้ยอดของที่ลบทิ้ง · ⭐ v2.53.1 ยกเว้นที่ admin มอบให้คนแล้ว (assignTo) = ของจริง ใช้ยอดได้
+       ต้องตรงกับตัวกรองจอเด็ก (renderRecheckScanner) ไม่งั้นเด็กนับส่งคืนได้ แต่ปุ่ม "ใช้ยอดทั้งหมด" ข้ามเงียบ */
+    if (rcDiscarded(k) && !it.assignTo) return;
     var qn = Number(it.qty); if (isNaN(qn)) return;
     if (it.applied) return;
     var _base = (actBy[k] === undefined) ? 0 : actBy[k];   /* ⭐ v2.43.14 ของเกินไม่มีแถว → เริ่มจาก 0 สร้างยอดเข้า Job */

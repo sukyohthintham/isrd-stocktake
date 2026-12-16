@@ -1035,6 +1035,71 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   let rRDs = await page.evaluate(() => ({ enq: __calls.enqueue.length }));
   check('[RD] sendRecheckBulk ไม่เขียนตัวที่ลบทิ้ง', rRDs.enq === 0, rRDs);
 
+  // ---------- [RDA] v2.53.1 ลบทิ้งแต่ admin มอบให้คนแล้ว = ของจริงต้องนับ → เด็กต้องเห็น ----------
+  // เคสจริง: 6 SKU ของ Gift ถูกยิงเป็น unknown แล้วลบทิ้ง → admin มอบรีเช็คให้ Gift → จอเด็กเห็น 0 แต่ admin เห็นค้าง 6
+  // จำลองตรงตามเคส: อยู่ใน Master · ระบบ 3 · ยิง 0 (ไม่ stray) · discarded=true · assignTo = ผู้ใช้ปัจจุบัน
+  console.log('\n[RDA] discarded + มอบให้คน → เด็กเห็น (v2.53.1)');
+  const rRDA = await page.evaluate(() => {
+    var view = function (scope) {
+      state.rcScanScope = scope; var t = '';
+      state.rcScanFilter = 'pending'; renderRecheckScanner(false); t += __bodyText();
+      state.rcScanFilter = 'done'; renderRecheckScanner(false); t += '\n' + __bodyText();
+      return t;
+    };
+    __seed('scanner'); state.sysLoadedFor = 'C1';
+    ['DAS1', 'DNA2', 'NRM3'].forEach(function (k) {
+      state.products[k] = { code: k, name: 'ชื่อ ' + k, category: 'ห', type: 'product', costPrice: 10, sellPrice: 10 };
+      state.systemQty[k] = 3; state.systemQtyRaw[k] = 3;
+    });
+    state.unknownKeys = { DAS1: { value: 'DAS1', qty: 3, discarded: true },
+                          DNA2: { value: 'DNA2', qty: 2, discarded: true } };
+    state.rechecks = { DAS1: { name: 'มอบแล้ว', sentAt: 1, assignTo: 'หนึ่ง' },   // (ก) ลบทิ้ง + มอบให้เรา
+                       DNA2: { name: 'ไม่ได้มอบ', sentAt: 1 },                     // (ข) ลบทิ้ง + งานกลาง
+                       NRM3: { name: 'ปกติ', sentAt: 1, assignTo: 'หนึ่ง' } };    // (ค) ไม่ลบทิ้ง
+    window.__rcDb = state.rechecks;
+    var mine = view('mine'), all = view('all');
+    state.sysLoadedFor = null; state.rcScanFilter = null; state.rcScanScope = null;
+    var has = function (t, k) { return t.indexOf(k) >= 0; };
+    return { mineDAS1: has(mine, 'DAS1'), mineNRM3: has(mine, 'NRM3'),
+             allDAS1: has(all, 'DAS1'), allDNA2: has(all, 'DNA2'), allNRM3: has(all, 'NRM3') };
+  });
+  check('[RDA-ก] ลบทิ้ง + assignTo → เด็กเห็นในแท็บ "งานฉัน"', rRDA.mineDAS1, rRDA);
+  check('[RDA-ก] ลบทิ้ง + assignTo → เห็นในแท็บ "ทั้งหมด" ด้วย', rRDA.allDAS1, rRDA);
+  check('[RDA-ข] ลบทิ้ง + ไม่มี assignTo → ยังซ่อน (คง v2.43.22 กันขยะ)', !rRDA.allDNA2, rRDA);
+  check('[RDA-ค] ไม่ลบทิ้ง → เห็นปกติ', rRDA.mineNRM3 && rRDA.allNRM3, rRDA);
+
+  // ---------- [RDB] v2.53.1 ปิดวงจร: เด็กส่งคืนแล้ว → admin กด "ใช้ยอดทั้งหมด" ต้องใช้ยอดตัวที่มอบได้ ----------
+  // ก่อน v2.53.1 applyRecheckBulk ข้ามของ discarded ทุกตัวเงียบ ๆ ทั้งที่จอเด็กเปิดให้นับ+ส่งคืนแล้ว
+  console.log('\n[RDB] applyRecheckBulk กับของลบทิ้ง (v2.53.1)');
+  const rRDB = await page.evaluate(() => {
+    var orig = db.update; db.update = function () { return Promise.resolve(); };
+    try {
+      var run = function (assignTo) {
+        __seed('admin'); state.adjust = {};
+        state.products.DAS1 = { code: 'DAS1', name: 'ชื่อ DAS1', category: 'ห', type: 'product', costPrice: 10, sellPrice: 10 };
+        state.systemQty.DAS1 = 3; state.systemQtyRaw.DAS1 = 3;
+        state.unknownKeys = { DAS1: { value: 'DAS1', qty: 3, discarded: true } };
+        var it = { name: 'ชื่อ DAS1', sentAt: 1, qty: 3, by: 'หนึ่ง', at: 5 };
+        if (assignTo) it.assignTo = assignTo;
+        state.rechecks = { DAS1: it };
+        __calls.scan = []; __calls.enqueue = []; __calls.toast = [];
+        applyRecheckBulk(['DAS1']);
+        var enq = __calls.enqueue.filter(function (e) { return /rechecks$/.test(e.path); });
+        return { scan: __calls.scan.slice(), applied: !!state.rechecks.DAS1.applied,
+                 patchApplied: enq.length === 1 && enq[0].patch['DAS1/applied'] === true,
+                 toastBad: __calls.toast.some(function (t) { return t.bad; }),
+                 toastOk: __calls.toast.some(function (t) { return !t.bad && t.m.indexOf('1 รายการ') >= 0; }) };
+      };
+      return { a: run('หนึ่ง'), b: run(null) };
+    } finally { db.update = orig; state.adjust = {}; }
+  });
+  check('[RDB-ก] ลบทิ้ง + assignTo + ส่งคืนแล้ว → writeScan +3 (0→3) mode manual',
+    rRDB.a.scan.length === 1 && rRDB.a.scan[0].k === 'DAS1' && rRDB.a.scan[0].d === 3 && rRDB.a.scan[0].m === 'manual', rRDB.a);
+  check('[RDB-ก] → applied=true ทั้ง state และ patch ฐาน · toast "ใช้ยอดรีเช็ค 1 รายการ" (n>0)',
+    rRDB.a.applied && rRDB.a.patchApplied && rRDB.a.toastOk && !rRDB.a.toastBad, rRDB.a);
+  check('[RDB-ข] ลบทิ้ง + ไม่มี assignTo → ยังถูกข้าม (ไม่มี writeScan · ไม่ applied · toast "ไม่มีรายการ")',
+    rRDB.b.scan.length === 0 && !rRDB.b.applied && !rRDB.b.patchApplied && rRDB.b.toastBad, rRDB.b);
+
   console.log('\n[10] ไม่มี error');
   check('ไม่มี page error', errors.length === 0, errors.slice(0, 5));
 
