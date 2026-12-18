@@ -1,8 +1,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="2.53.1">
+<meta name="version" content="2.54.0">
 <meta name="theme-color" content="#0f766e">
-<title>ISRD Stocktake v2.53.1</title>
+<title>ISRD Stocktake v2.54.0</title>
 
 <style>
 /* v2.47.6 perf: ข้ามการวาดการ์ดรีเช็คที่ยังไม่เลื่อนไปเห็น (ลด jank list ยาวบนมือถือ) */
@@ -2131,7 +2131,7 @@ body.no-doc-images .doc .imgbox{display:none}
 /* ⭐ v2.50.0 — admin จัดการผู้นับทุกสาขาจากที่เดียว (targetUid) · แก้ปุ่ม ⚙️ ไม่โผล่บนหน้า Job ของ counter */
 /* ⭐ v2.51.0 — หน้าจัดการผู้นับ (admin): ช่องค้นหาสาขาแทน dropdown (กรองชื่อบัญชี+อีเมลสด) */
 /* ⭐ v2.52.0 — สิทธิ์ manageStaff (จัดการผู้ใช้ทั่วไป ไม่ใช่ admin) · Rules v2.1.8 กันยกระดับ ก-ช + D13 */
-var APP_VERSION = '2.53.1';
+var APP_VERSION = '2.54.0';
 
 /* ------------------------------------------------------------
    FIREBASE CONFIG
@@ -8981,9 +8981,10 @@ function masterRows(ignoreSearch) {
     var inactive = isInactiveProduct(p);
     if (state.masterFilter === 'inactive') {
       if (!inactive) return false;
-    } else if (inactive) {
-      /* ของเลิกขายมีเป็นหมื่นตัว ถ้าปนอยู่ในทุกลิสต์จะกลบของที่ต้องลงมือจนหาไม่เจอ
-         ยกเว้นตัวที่อยู่ในรอบนับจริงหรือถูกยิงเจอแล้ว — พวกนั้นมีตัวตนบนชั้น ต้องเห็นเสมอ */
+    } else if (inactive && state.masterFilter !== 'all') {
+      /* ของเลิกขายมีเป็นหมื่นตัว บนตัวกรองที่ต้องลงมือ (รอตรวจสอบ/ยังไม่มีราคาต้นทุน/Not Product)
+         ถ้าปนอยู่จะกลบของที่ต้องทำจนหาไม่เจอ → ซ่อนไว้ ยกเว้นตัวที่อยู่ในรอบนับจริง/ถูกยิงเจอแล้ว
+         แต่ตัวกรอง "ทั้งหมด" = ทุกตัวจริง (16,489) เพื่อโหลด Template Note ครบทีเดียวได้ */
       var inRound = (Number(state.systemQty[key]) || 0) > 0 || !!state.counts[key];
       if (!inRound) return false;
     }
